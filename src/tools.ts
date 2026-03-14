@@ -878,13 +878,19 @@ export function registerMemoryUpdateTool(
           Type.Number({ description: "New importance score 0-1" }),
         ),
         category: Type.Optional(stringEnum(MEMORY_CATEGORIES)),
+        scope: Type.Optional(
+          Type.String({
+            description: "Specific scope to search/update in (optional)",
+          }),
+        ),
       }),
       async execute(_toolCallId, params, _signal, _onUpdate, runtimeCtx) {
-        const { memoryId, text, importance, category } = params as {
+        const { memoryId, text, importance, category, scope } = params as {
           memoryId: string;
           text?: string;
           importance?: number;
           category?: string;
+          scope?: string;
         };
 
         try {
@@ -902,7 +908,18 @@ export function registerMemoryUpdateTool(
 
           // Determine accessible scopes
           const agentId = resolveRuntimeAgentId(context.agentId, runtimeCtx);
-          const scopeFilter = context.scopeManager.getAccessibleScopes(agentId);
+          let scopeFilter = context.scopeManager.getAccessibleScopes(agentId);
+
+          if (scope) {
+            if (context.scopeManager.isAccessible(scope, agentId)) {
+              scopeFilter = [scope];
+            } else {
+              return {
+                content: [{ type: "text", text: `Access denied to scope: ${scope}` }],
+                details: { error: "access_denied", scope, agentId },
+              };
+            }
+          }
 
           // Resolve memoryId: if it doesn't look like a UUID, try search
           let resolvedId = memoryId;
